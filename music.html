@@ -46,9 +46,9 @@ header{padding:14px 16px 6px;font-size:22px;font-weight:bold}
 </head>
 <body>
 <header>落雪音乐 · 网页版</header>
-<div class="sub">网易云非 VIP 歌曲可达 320k / 无损 FLAC；VIP 歌曲自动回落 128k。QQ 音乐付费歌可能只有试听。</div>
+<div class="sub">网易云非 VIP 歌曲可达 320k / 无损 FLAC；VIP 歌曲自动回落 128k。QQ 音乐付费歌可能只有试听。酷我无损站多数歌曲有 FLAC。</div>
 <div class="bar"><input id="q" placeholder="搜歌名 / 歌手"><button id="go">搜索</button></div>
-<div class="tabs"><button id="tabNE" class="on">网易云</button><button id="tabTX">QQ音乐</button></div>
+<div class="tabs"><button id="tabNE" class="on">网易云</button><button id="tabTX">QQ音乐</button><button id="tabKW">酷我无损</button></div>
 <div class="qual"><span>音质</span><button id="q320" class="on">高音质 320k</button><button id="qFLAC">无损 FLAC</button><span>FLAC 单曲几十 MB，起播慢</span></div>
 <div class="charts"><button data-chart="3778678">网易热歌榜</button><button data-chart="3779629">网易新歌榜</button><button data-chart="19723756">网易飙升榜</button></div>
   <div class="charts"><button data-chart="2945028696">华语经典老歌</button><button data-chart="14132177647">粤语金曲</button><button data-chart="13855478641">车载DJ</button><button data-chart="8580356200">开车KTV</button><button data-chart="8448080200">轻音乐助眠</button><button data-chart="6686195784">民谣</button><button data-chart="5460985377">摇滚</button><button data-chart="60198">欧美Billboard</button></div>
@@ -61,7 +61,7 @@ header{padding:14px 16px 6px;font-size:22px;font-weight:bold}
 <div class="row">
 <img id="pcover" alt="">
 <div><div id="ptitle">未播放</div><div id="psinger">从列表点一首歌</div></div>
-<div class="ctl"><button id="prev">⏮</button><button id="play" class="main">▶</button><button id="next">⏭</button></div>
+<div class="ctl"><button id="dl" title="下载当前歌曲" style="width:44px;height:44px;font-size:17px;opacity:.75">⬇</button><button id="prev">⏮</button><button id="play" class="main">▶</button><button id="next">⏭</button></div>
 </div>
 <input id="prog" type="range" min="0" max="1000" value="0">
 </div>
@@ -70,6 +70,7 @@ header{padding:14px 16px 6px;font-size:22px;font-weight:bold}
 var VK='https://api.vkeys.cn/v2/music/';
 var MT='https://api.injahow.cn/meting/';
 var GD='https://music-api.gdstudio.xyz/api.php';
+var FL='/flac';
 var SRC='netease';
 var Q='320';
 var queue=[], cur=-1, lrcLines=[], playSeq=0;
@@ -84,7 +85,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 FAV=lsGet('mus_fav'); HIST=lsGet('mus_hist');
 function sameSong(a,b){return a&&b&&a.kind===b.kind&&String(a.id)===String(b.id);}
 function isFav(it){for(var i=0;i<FAV.length;i++){if(sameSong(FAV[i],it))return true;}return false;}
-function snap(it){return {kind:it.kind,id:it.id,name:it.name,artist:it.artist,pic:it.pic,pay:it.pay?1:0};}
+function snap(it){var s={kind:it.kind,id:it.id,name:it.name,artist:it.artist,pic:it.pic,pay:it.pay?1:0};if(it.kind==='kw'){s.time=it.time;s.sign=it.sign;s.minfo=it.minfo;}return s;}
 function toggleFav(it,ev){
   if(ev&&ev.stopPropagation)ev.stopPropagation();
   if(!it||!it.id){msg('这首缺少编号，无法收藏');return;}
@@ -120,9 +121,10 @@ function showHist(){
   view='hist'; queue=HIST.slice(); cur=-1; render(); showHistBar();
   msg(HIST.length?'点任意一首播放':'还没有播放记录，听过的歌会自动记在这里');
 }
-function setSrc(s){SRC=s;$('tabNE').className=(s==='netease'?'on':'');$('tabTX').className=(s==='tencent'?'on':'');}
+function setSrc(s){SRC=s;$('tabNE').className=(s==='netease'?'on':'');$('tabTX').className=(s==='tencent'?'on':'');$('tabKW').className=(s==='kuwo'?'on':'');}
 $('tabNE').onclick=function(){setSrc('netease');};
 $('tabTX').onclick=function(){setSrc('tencent');};
+$('tabKW').onclick=function(){setSrc('kuwo');};
 function setQ(q){Q=q;$('q320').className=(q==='320'?'on':'');$('qFLAC').className=(q==='flac'?'on':'');msg(q==='flac'?'已切换无损 FLAC（对下一首生效）':'已切换高音质 320k（对下一首生效）');}
 $('q320').onclick=function(){setQ('320');};
 $('qFLAC').onclick=function(){setQ('flac');};
@@ -139,10 +141,24 @@ function render(){
   var fs=document.querySelectorAll('.fav');
   for(var f=0;f<fs.length;f++){fs[f].onclick=function(e){toggleFav(queue[parseInt(this.getAttribute('data-f'),10)],e);};}
 }
+function flacPost(act,params){
+  var body=new URLSearchParams();
+  for(var k in params){body.append(k,params[k]);}
+  return fetch(FL+'?act='+act,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:body}).then(function(r){return r.json();});
+}
+function kwItem(d){return {kind:'kw',id:d.id,name:d.name,artist:d.artist,pic:https(d.pic_url||''),time:d.time,sign:d.sign,minfo:d.minfo||[]};}
+function searchKW(q){
+  flacPost('search',{platform:'kuwo',keyword:q,page:1,size:30}).then(function(j){
+    var d=(j&&j.data&&j.data.list)||[]; queue=[];
+    for(var i=0;i<d.length;i++){queue.push(kwItem(d[i]));}
+    cur=-1; view='queue'; setViewbar(''); render(); msg(queue.length?('找到 '+queue.length+' 首'):'没找到，换个关键词试试');
+  }).catch(function(){msg('搜索失败，网络或接口异常');});
+}
 function search(){
   var q=$('q').value.replace(/^\s+|\s+$/g,'');
   if(!q){msg('先输入歌名或歌手');return;}
   msg('搜索中...');
+  if(SRC==='kuwo'){searchKW(q);return;}
   fetch(VK+SRC+'?word='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(j){
     var d=j.data||[]; queue=[];
     for(var i=0;i<d.length;i++){
@@ -197,7 +213,40 @@ function loadLrcNE(id,seq){
     fetch(MT+'?server=netease&type=lrc&id='+id).then(function(r){return r.text();}).then(function(t){if(seq===playSeq)parseLrc(t);}).catch(function(){});
   });
 }
+function kwPick(it){
+  var mi=it.minfo||[], best=null, i, m;
+  if(Q==='flac'){for(i=0;i<mi.length;i++){if(mi[i].format==='flac'){best=mi[i];break;}}}
+  if(!best){for(i=0;i<mi.length;i++){if(mi[i].format==='mp3'&&String(mi[i].bitrate)==='320'){best=mi[i];break;}}}
+  if(!best){for(i=0;i<mi.length;i++){if(mi[i].format==='mp3'){best=mi[i];break;}}}
+  if(!best&&mi.length)best=mi[0];
+  return best||{format:(Q==='flac'?'flac':'mp3'),bitrate:(Q==='flac'?'2000':'320')};
+}
+function kwUrl(it,cb,retried){
+  var p=kwPick(it);
+  flacPost('getUrl',{platform:'kuwo',songid:it.id,format:p.format,bitrate:p.bitrate,time:it.time,sign:it.sign}).then(function(j){
+    if(j&&j.code===0&&j.data&&j.data.url){cb(https(j.data.url),p.format==='flac'?'flac':'320');return;}
+    if(!retried){kwRefresh(it,cb);return;}
+    cb(null,'kw');
+  }).catch(function(){if(!retried){kwRefresh(it,cb);}else{cb(null,'kw');}});
+}
+function kwRefresh(it,cb){
+  flacPost('search',{platform:'kuwo',keyword:it.name,page:1,size:30}).then(function(j){
+    var d=(j&&j.data&&j.data.list)||[];
+    for(var i=0;i<d.length;i++){
+      if(String(d[i].id)===String(it.id)){it.time=d[i].time;it.sign=d[i].sign;it.minfo=d[i].minfo||it.minfo;kwUrl(it,cb,true);return;}
+    }
+    cb(null,'kw');
+  }).catch(function(){cb(null,'kw');});
+}
+function loadLrcKW(it,seq){
+  lrcLines=[]; $('lrc').innerHTML='';
+  flacPost('getLyric',{platform:'kuwo',songid:it.id,time:it.time,sign:it.sign}).then(function(j){
+    if(seq!==playSeq)return;
+    if(j&&j.code===0&&j.data){parseLrc(String(j.data));}
+  }).catch(function(){});
+}
 function resolveUrl(it,cb){
+  if(it.kind==='kw'){kwUrl(it,cb,false);return;}
   if(it.kind==='ne'){
     var brs=(Q==='flac')?[999,320]:[320];
     var k=0;
@@ -266,6 +315,7 @@ function startTrack(i,url,tag,fromCache){
   else if(tag==='tx')msg(it.pay?'付费歌曲，可能只有试听片段':'QQ 音乐 · 128k');
   setMediaSession(it);
   if(it.kind==='ne'&&it.id)loadLrcNE(it.id,seq);
+  if(it.kind==='kw'&&it.id)loadLrcKW(it,seq);
   lastAdvanceWasCache=!!fromCache;
   prefetchNext();
 }
@@ -290,6 +340,16 @@ function advance(){
   if(cur+1<queue.length){play(cur+1);}
   else{$('play').textContent='▶';}
 }
+$('dl').onclick=function(){
+  if(cur<0||!au.src){msg('先播放一首歌，再点下载');return;}
+  var it=queue[cur];
+  if(it&&it.kind==='kw'){
+    msg('正在获取下载地址...');
+    kwUrl(it,function(u){if(u){window.open(u,'_blank');msg('已打开下载（按当前音质）');}else{msg('下载地址获取失败');}},false);
+  }else{
+    window.open(au.src,'_blank'); msg('已打开下载');
+  }
+};
 $('play').onclick=function(){if(au.src){if(au.paused){tryPlay();$('play').textContent='⏸';}else{au.pause();$('play').textContent='▶';}}};
 $('next').onclick=function(){advance();};
 $('prev').onclick=function(){if(cur>0)play(cur-1);};
