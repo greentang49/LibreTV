@@ -13,8 +13,8 @@ html,body{margin:0;padding:0;height:100%;background:#0b0b12;overflow:hidden}
 <iframe id="fr" src="https://charlespikachu.github.io/musicsquare/" allow="autoplay; fullscreen" allowfullscreen></iframe>
 <script>
 // MusicSquare 在窄视口下会切成单列堆叠布局，搜索栏和结果列表被压成一条缝。
-// 这里给它一个 1100px 的布局宽度（双列布局：搜索占一列、整高），再整体缩放填满车机舞台。
-var LAYOUT_W = 1100;
+// 这里给它一个 900px 的布局宽度（双列布局：搜索占一列、整高；再窄就掉进单列堆叠），再整体缩放填满车机舞台。
+var LAYOUT_W = 900;
 var fr = document.getElementById('fr');
 function fit(){
   var w = window.innerWidth, h = window.innerHeight;
