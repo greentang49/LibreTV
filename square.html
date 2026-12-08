@@ -13,14 +13,18 @@ html,body{margin:0;padding:0;height:100%;background:#0b0b12;overflow:hidden}
 <iframe id="fr" src="https://charlespikachu.github.io/musicsquare/" allow="autoplay; fullscreen" allowfullscreen></iframe>
 <script>
 // MusicSquare 在窄视口下会切成单列堆叠布局，搜索栏和结果列表被压成一条缝。
-// 这里给它一个 900px 的布局宽度（双列布局：搜索占一列、整高；再窄就掉进单列堆叠），再整体缩放填满车机舞台。
+// 这里给它一个 900px 的布局宽度（双列布局：上播放、下左搜索下右歌单；再窄就掉进单列堆叠），
+// 整体缩放填满车机舞台；同时把顶端标题栏（站名/作者/快捷键，无效信息）裁到舞台上方，
+// 腾出的高度全给歌词、搜索和歌单。
 var LAYOUT_W = 900;
+var CROP_TOP = 126; // .app 上边距16 + 内边距10 + 标题栏约90 + 间距10（布局像素）
 var fr = document.getElementById('fr');
 function fit(){
   var w = window.innerWidth, h = window.innerHeight;
   var scale = w / LAYOUT_W;
   fr.style.width = LAYOUT_W + 'px';
-  fr.style.height = (h / scale) + 'px';
+  fr.style.height = (h / scale + CROP_TOP) + 'px';
+  fr.style.marginTop = (-CROP_TOP * scale) + 'px';
   fr.style.transform = 'scale(' + scale + ')';
 }
 fit();
