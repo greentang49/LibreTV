@@ -71,6 +71,8 @@ var VK='https://api.vkeys.cn/v2/music/';
 var MT='https://api.injahow.cn/meting/';
 var GD='https://music-api.gdstudio.xyz/api.php';
 var FL='/flac';
+function fetchT(u,ms){return new Promise(function(res,rej){var done=false;var t=setTimeout(function(){if(!done){done=true;rej(new Error('timeout'));}},ms||5000);fetch(u).then(function(r){if(!done){done=true;clearTimeout(t);res(r);}},function(e){if(!done){done=true;clearTimeout(t);rej(e);}});});}
+
 var SRC='netease';
 var Q='320';
 var queue=[], cur=-1, lrcLines=[], playSeq=0;
@@ -159,7 +161,7 @@ function search(){
   if(!q){msg('先输入歌名或歌手');return;}
   msg('搜索中...');
   if(SRC==='kuwo'){searchKW(q);return;}
-  fetch(VK+SRC+'?word='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(j){
+  fetchT(VK+SRC+'?word='+encodeURIComponent(q),6000).then(function(r){return r.json();}).then(function(j){
     var d=j.data||[]; queue=[];
     for(var i=0;i<d.length;i++){
       if(SRC==='netease'){queue.push({kind:'ne',id:d[i].id,name:d[i].song,artist:d[i].singer,pic:https(d[i].cover)});}
@@ -172,7 +174,7 @@ $('go').onclick=search;
 $('q').addEventListener('keydown',function(e){if(e.keyCode===13)search();});
 function loadChart(id){
   msg('加载榜单...');
-  fetch(MT+'?server=netease&type=playlist&id='+id).then(function(r){return r.json();}).then(function(d){
+  fetchT(MT+'?server=netease&type=playlist&id='+id,6000).then(function(r){return r.json();}).then(function(d){
     queue=[];
     for(var i=0;i<d.length;i++){
       var m=(d[i].url||'').match(/[?&]id=(\d+)/);
@@ -204,13 +206,13 @@ function drawLrc(idx){
 }
 function loadLrcNE(id,seq){
   lrcLines=[]; $('lrc').innerHTML='';
-  fetch(GD+'?types=lyric&source=netease&id='+id).then(function(r){return r.json();}).then(function(j){
+  fetchT(GD+'?types=lyric&source=netease&id='+id,4000).then(function(r){return r.json();}).then(function(j){
     if(seq!==playSeq)return;
     if(j&&j.lyric){parseLrc(j.lyric);}
     else{throw new Error('empty');}
   }).catch(function(){
     if(seq!==playSeq)return;
-    fetch(MT+'?server=netease&type=lrc&id='+id).then(function(r){return r.text();}).then(function(t){if(seq===playSeq)parseLrc(t);}).catch(function(){});
+    fetchT(MT+'?server=netease&type=lrc&id='+id,5000).then(function(r){return r.text();}).then(function(t){if(seq===playSeq)parseLrc(t);}).catch(function(){});
   });
 }
 function kwPick(it){
@@ -253,14 +255,14 @@ function resolveUrl(it,cb){
     (function step(){
       if(k>=brs.length){cb(MT+'?server=netease&type=url&id='+it.id,'fb128');return;}
       var br=brs[k]; k++;
-      fetch(GD+'?types=url&source=netease&id='+it.id+'&br='+br).then(function(r){return r.json();}).then(function(j){
+      fetchT(GD+'?types=url&source=netease&id='+it.id+'&br='+br,4000).then(function(r){return r.json();}).then(function(j){
         if(j&&j.url){cb(j.url,br===999?'flac':'320');}
         else{step();}
       }).catch(function(){step();});
     })();
   }
   else if(it.kind==='tx'){
-    fetch(VK+'tencent?id='+it.id).then(function(r){return r.json();}).then(function(j){
+    fetchT(VK+'tencent?id='+it.id,6000).then(function(r){return r.json();}).then(function(j){
       var u=j&&j.data&&j.data.url;
       cb(u?https(u):null,'tx');
     }).catch(function(){cb(null,'tx');});
