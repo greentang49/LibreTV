@@ -94,12 +94,47 @@ function snap(it){var s={kind:it.kind,id:it.id,name:it.name,artist:it.artist,pic
 if(it.kind==='kwo'){s.kw=it.kw;s.n=it.n;s.types=it.types;}
 if(it.kind==='tx2'){s.kw=it.kw;}
 return s;}
+
+// ---- 自选歌单跨设备同步 ----
+var favUpdated=0;
+try{favUpdated=parseInt(localStorage.getItem('mus_fav_updated')||'0',10)||0;}catch(e){}
+function favPin(force){
+  var p='';
+  try{p=localStorage.getItem('mus_pin')||'';}catch(e){}
+  if(!p||force){
+    p=window.prompt('输入歌单同步口令（输一次即可）','')||'';
+    if(p){try{localStorage.setItem('mus_pin',p);}catch(e){}}
+  }
+  return p;
+}
+function favPull(){
+  fetch('/api/playlist',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+    if(d&&Array.isArray(d.list)&&d.updated>favUpdated){
+      FAV=d.list; favUpdated=d.updated;
+      lsSet('mus_fav',FAV);
+      try{localStorage.setItem('mus_fav_updated',String(favUpdated));}catch(e){}
+      if(view==='fav'){queue=FAV.slice();cur=-1;}
+      render();
+    }
+  }).catch(function(){});
+}
+function favPush(retried){
+  var p=favPin(false);
+  if(!p)return;
+  fetch('/api/playlist',{method:'POST',headers:{'content-type':'application/json','x-pin':p},body:JSON.stringify({list:FAV})})
+  .then(function(r){
+    if(r.status===401&&!retried){favPin(true);favPush(true);return null;}
+    return r.json();
+  }).then(function(d){
+    if(d&&d.updated){favUpdated=d.updated;try{localStorage.setItem('mus_fav_updated',String(favUpdated));}catch(e){}}
+  }).catch(function(){});
+}
 function toggleFav(it,ev){
   if(ev&&ev.stopPropagation)ev.stopPropagation();
   if(!it||!it.id){msg('这首缺少编号，无法收藏');return;}
   if(isFav(it)){var n=[];for(var i=0;i<FAV.length;i++){if(!sameSong(FAV[i],it))n.push(FAV[i]);}FAV=n;msg('已移出自选歌单');}
   else{FAV.unshift(snap(it));msg('已加入自选歌单');}
-  lsSet('mus_fav',FAV);
+  lsSet('mus_fav',FAV); favPush(false);
   if(view==='fav'){queue=FAV.slice();if(cur>=queue.length)cur=-1;}
   render();
 }
@@ -499,6 +534,7 @@ au.addEventListener('timeupdate',function(){
 });
 $('prog').addEventListener('input',function(){if(au.duration)au.currentTime=au.duration*this.value/1000;});
 loadChart('3778678');
+favPull();
 </script>
 </body>
 </html>
