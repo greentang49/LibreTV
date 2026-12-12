@@ -46,7 +46,7 @@ header{padding:14px 16px 6px;font-size:22px;font-weight:bold}
 </head>
 <body>
 <header>落雪音乐 · 网页版</header>
-<div class="sub">网易云非 VIP 歌曲可达 320k / 无损 FLAC；VIP 歌曲自动回落 128k。QQ 音乐付费歌可能只有试听。</div>
+<div class="sub">双源搜索：酷我 / QQ 音乐，可达 320k / 无损 FLAC。付费歌可能只有试听。</div>
 <div class="bar"><input id="q" placeholder="搜歌名 / 歌手"><button id="go">搜索</button></div>
 <div class="tabs"><button id="tabNE" class="on">网易云</button><button id="tabTX">QQ音乐</button></div>
 <div class="qual"><span>音质</span><button id="q320" class="on">高音质 320k</button><button id="qFLAC">无损 FLAC</button><span>FLAC 单曲几十 MB，起播慢</span></div>
@@ -71,6 +71,8 @@ var VK='https://api.vkeys.cn/v2/music/';
 var MT='https://api.injahow.cn/meting/';
 var GD='https://music-api.gdstudio.xyz/api.php';
 var FL='/flac';
+var TG='https://tang.api.s01s.cn/music_open_api.php';
+var OI='https://oiapi.net/api/Kuwo';
 var gdDeadUntil=0;
 function fetchT(u,ms){return new Promise(function(res,rej){var done=false;var t=setTimeout(function(){if(!done){done=true;rej(new Error('timeout'));}},ms||5000);fetch(u).then(function(r){if(!done){done=true;clearTimeout(t);res(r);}},function(e){if(!done){done=true;clearTimeout(t);rej(e);}});});}
 
@@ -88,7 +90,10 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 FAV=lsGet('mus_fav'); HIST=lsGet('mus_hist');
 function sameSong(a,b){return a&&b&&a.kind===b.kind&&String(a.id)===String(b.id);}
 function isFav(it){for(var i=0;i<FAV.length;i++){if(sameSong(FAV[i],it))return true;}return false;}
-function snap(it){var s={kind:it.kind,id:it.id,name:it.name,artist:it.artist,pic:it.pic,pay:it.pay?1:0};if(it.kind==='kw'){s.time=it.time;s.sign=it.sign;s.minfo=it.minfo;}return s;}
+function snap(it){var s={kind:it.kind,id:it.id,name:it.name,artist:it.artist,pic:it.pic,pay:it.pay?1:0};if(it.kind==='kw'){s.time=it.time;s.sign=it.sign;s.minfo=it.minfo;}
+if(it.kind==='kwo'){s.kw=it.kw;s.n=it.n;s.types=it.types;}
+if(it.kind==='tx2'){s.kw=it.kw;}
+return s;}
 function toggleFav(it,ev){
   if(ev&&ev.stopPropagation)ev.stopPropagation();
   if(!it||!it.id){msg('这首缺少编号，无法收藏');return;}
@@ -157,11 +162,7 @@ function searchKW(q){
     cur=-1; view='queue'; setViewbar(''); render(); msg(queue.length?('找到 '+queue.length+' 首'):'没找到，换个关键词试试');
   }).catch(function(){msg('搜索失败，网络或接口异常');});
 }
-function search(){
-  var q=$('q').value.replace(/^\s+|\s+$/g,'');
-  if(!q){msg('先输入歌名或歌手');return;}
-  msg('搜索中...');
-  if(SRC==='kuwo'){searchKW(q);return;}
+function searchOld(q){
   fetchT(VK+SRC+'?word='+encodeURIComponent(q),6000).then(function(r){return r.json();}).then(function(j){
     var d=j.data||[]; queue=[];
     for(var i=0;i<d.length;i++){
@@ -170,6 +171,29 @@ function search(){
     }
     cur=-1; view='queue'; setViewbar(''); render(); msg(queue.length?('找到 '+queue.length+' 首'):'没找到，换个关键词试试');
   }).catch(function(){msg('搜索失败，网络或接口异常');});
+}
+function search(){
+  var q=$('q').value.replace(/^\s+|\s+$/g,'');
+  if(!q){msg('先输入歌名或歌手');return;}
+  msg('搜索中...');
+  if(SRC==='kuwo'){searchKW(q);return;}
+  if(SRC==='netease'){
+    fetchT(OI+'?msg='+encodeURIComponent(q)+'&page=1&limit=30',6000).then(function(r){return r.json();}).then(function(j){
+      var d=(j&&j.data&&j.data.items)||[];
+      if(!d.length)throw new Error('empty');
+      queue=[];
+      for(var i=0;i<d.length;i++){queue.push({kind:'kwo',id:d[i].rid,name:d[i].song,artist:d[i].singer,pic:https(d[i].picture||''),kw:q,n:i+1,types:d[i].types||[]});}
+      cur=-1; view='queue'; setViewbar(''); render(); msg('找到 '+queue.length+' 首');
+    }).catch(function(){searchOld(q);});
+    return;
+  }
+  fetchT(TG+'?msg='+encodeURIComponent(q)+'&type=json',6000).then(function(r){return r.json();}).then(function(j){
+    var d=Array.isArray(j)?j:((j&&j.data)||[]);
+    if(!d.length)throw new Error('empty');
+    queue=[];
+    for(var i=0;i<d.length;i++){queue.push({kind:'tx2',id:d[i].song_mid,name:d[i].song_title,artist:d[i].singer_name,pic:'',pay:(d[i].pay==='付费'),kw:q});}
+    cur=-1; view='queue'; setViewbar(''); render(); msg('找到 '+queue.length+' 首');
+  }).catch(function(){searchOld(q);});
 }
 $('go').onclick=search;
 $('q').addEventListener('keydown',function(e){if(e.keyCode===13)search();});
@@ -248,8 +272,47 @@ function loadLrcKW(it,seq){
     if(j&&j.code===0&&j.data){parseLrc(String(j.data));}
   }).catch(function(){});
 }
+function kwoBr(it){
+  var t=it.types||[], i;
+  if(Q==='flac'){for(i=0;i<t.length;i++){if(t[i].format==='flac')return i+1;}}
+  for(i=0;i<t.length;i++){if(t[i].format==='mp3'&&String(t[i].bitrate)==='320')return i+1;}
+  for(i=0;i<t.length;i++){if(t[i].format==='mp3')return i+1;}
+  return 1;
+}
+function kwoUrl(it,cb,retried){
+  var kw=it.kw||(it.name+' '+it.artist), n=it.n||1;
+  fetchT(OI+'?msg='+encodeURIComponent(kw)+'&n='+n+'&br='+kwoBr(it),8000).then(function(r){return r.json();}).then(function(j){
+    var d=j&&j.data;
+    if(d&&d.url&&String(d.rid)===String(it.id)){cb(https(d.url),d.format==='flac'?'flac':'320');return;}
+    if(!retried){
+      fetchT(OI+'?msg='+encodeURIComponent(it.name+' '+it.artist)+'&page=1&limit=30',6000).then(function(r){return r.json();}).then(function(j2){
+        var items=(j2&&j2.data&&j2.data.items)||[];
+        for(var i=0;i<items.length;i++){
+          if(String(items[i].rid)===String(it.id)){it.kw=it.name+' '+it.artist;it.n=i+1;it.types=items[i].types||it.types;kwoUrl(it,cb,true);return;}
+        }
+        cb(null,'kwo');
+      }).catch(function(){cb(null,'kwo');});
+      return;
+    }
+    cb(null,'kwo');
+  }).catch(function(){cb(null,'kwo');});
+}
+function tx2Url(it,cb){
+  var kw=it.kw||(it.name+' '+it.artist);
+  fetchT(TG+'?msg='+encodeURIComponent(kw)+'&type=json&mid='+encodeURIComponent(it.id),8000).then(function(r){return r.json();}).then(function(d){
+    if(!d){cb(null,'tx');return;}
+    if(d.album_pic)it.pic=https(d.album_pic);
+    if(d.lyric||d.song_lyric)it._lrc=d.lyric||d.song_lyric;
+    var u=null, tag='320';
+    if(Q==='flac'&&(d.song_play_url_sq||d.song_play_url_pq)){u=d.song_play_url_sq||d.song_play_url_pq;tag='flac';}
+    else{u=d.song_play_url_hq||d.song_play_url||d.song_play_url_standard;}
+    cb(u?https(u):null,tag);
+  }).catch(function(){cb(null,'tx');});
+}
 function resolveUrl(it,cb){
   if(it.kind==='kw'){kwUrl(it,cb,false);return;}
+  if(it.kind==='kwo'){kwoUrl(it,cb,false);return;}
+  if(it.kind==='tx2'){tx2Url(it,cb);return;}
   if(it.kind==='ne'){
     if(Date.now()<gdDeadUntil){cb(MT+'?server=netease&type=url&id='+it.id,'fb128');return;}
     var brs=(Q==='flac')?[999,320]:[320];
@@ -320,6 +383,7 @@ function startTrack(i,url,tag,fromCache){
   setMediaSession(it);
   if(it.kind==='ne'&&it.id)loadLrcNE(it.id,seq);
   if(it.kind==='kw'&&it.id)loadLrcKW(it,seq);
+  if(it.kind==='tx2'&&it._lrc)parseLrc(it._lrc);
   lastAdvanceWasCache=!!fromCache;
   prefetchNext();
 }
