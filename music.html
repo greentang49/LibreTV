@@ -309,11 +309,40 @@ function tx2Url(it,cb){
     cb(u?https(u):null,tag);
   }).catch(function(){cb(null,'tx');});
 }
+
+function newSourceUrl(it,cb){
+  var kw=it.name+' '+it.artist;
+  fetchT(OI+'?msg='+encodeURIComponent(kw)+'&page=1&limit=10',6000).then(function(r){return r.json();}).then(function(j){
+    var items=(j&&j.data&&j.data.items)||[];
+    if(!items.length)throw new Error('empty');
+    var d=items[0];
+    kwoUrl({kind:'kwo',id:d.rid,name:d.song,artist:d.singer,kw:kw,n:1,types:d.types||[]},function(u,tag){
+      if(u){cb(u,tag);return;}
+      tx2Search(it,cb);
+    },false);
+  }).catch(function(){tx2Search(it,cb);});
+}
+function tx2Search(it,cb){
+  var kw=it.name+' '+it.artist;
+  fetchT(TG+'?msg='+encodeURIComponent(kw)+'&type=json',6000).then(function(r){return r.json();}).then(function(j){
+    var d=Array.isArray(j)?j:((j&&j.data)||[]);
+    if(!d.length){cb(null,'x');return;}
+    tx2Url({kind:'tx2',id:d[0].song_mid,name:d[0].song_title,artist:d[0].singer_name,kw:kw},cb);
+  }).catch(function(){cb(null,'x');});
+}
+function gdUrl(it,cb){var keep=it.kind;it.kind='ne-gd';resolvePrimary(it,function(u,t){it.kind=keep;cb(u,t);});}
 function resolvePrimary(it,cb){
   if(it.kind==='kw'){kwUrl(it,cb,false);return;}
   if(it.kind==='kwo'){kwoUrl(it,cb,false);return;}
   if(it.kind==='tx2'){tx2Url(it,cb);return;}
   if(it.kind==='ne'){
+    newSourceUrl(it,function(u,tag){
+      if(u){cb(u,tag);return;}
+      gdUrl(it,cb);
+    });
+    return;
+  }
+  if(it.kind==='ne-gd'){
     if(Date.now()<gdDeadUntil){cb(MT+'?server=netease&type=url&id='+it.id,'fb128');return;}
     var brs=(Q==='flac')?[999,320]:[320];
     var k=0;
@@ -335,8 +364,8 @@ function resolvePrimary(it,cb){
 }
 
 function crossFallback(it,cb){
-  var kw=it.name+' '+it.artist;
   if(it.kind==='tx2'){
+    var kw=it.name+' '+it.artist;
     fetchT(OI+'?msg='+encodeURIComponent(kw)+'&page=1&limit=10',6000).then(function(r){return r.json();}).then(function(j){
       var items=(j&&j.data&&j.data.items)||[];
       if(!items.length){cb(null,'x');return;}
@@ -344,11 +373,7 @@ function crossFallback(it,cb){
       kwoUrl({kind:'kwo',id:d.rid,name:d.song,artist:d.singer,kw:kw,n:1,types:d.types||[]},cb,false);
     }).catch(function(){cb(null,'x');});
   }else{
-    fetchT(TG+'?msg='+encodeURIComponent(kw)+'&type=json',6000).then(function(r){return r.json();}).then(function(j){
-      var d=Array.isArray(j)?j:((j&&j.data)||[]);
-      if(!d.length){cb(null,'x');return;}
-      tx2Url({kind:'tx2',id:d[0].song_mid,name:d[0].song_title,artist:d[0].singer_name,kw:kw},cb);
-    }).catch(function(){cb(null,'x');});
+    tx2Search(it,cb);
   }
 }
 function resolveUrl(it,cb){
