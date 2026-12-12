@@ -283,7 +283,7 @@ function kwoUrl(it,cb,retried){
   var kw=it.kw||(it.name+' '+it.artist), n=it.n||1;
   fetchT(OI+'?msg='+encodeURIComponent(kw)+'&n='+n+'&br='+kwoBr(it),8000).then(function(r){return r.json();}).then(function(j){
     var d=j&&j.data;
-    if(d&&d.url&&String(d.rid)===String(it.id)){cb(https(d.url),d.format==='flac'?'flac':'320');return;}
+    if(d&&d.url&&(String(d.rid)===String(it.id)||d.song===it.name)){cb(https(d.url),d.format==='flac'?'flac':'320');return;}
     if(!retried){
       fetchT(OI+'?msg='+encodeURIComponent(it.name+' '+it.artist)+'&page=1&limit=30',6000).then(function(r){return r.json();}).then(function(j2){
         var items=(j2&&j2.data&&j2.data.items)||[];
@@ -309,7 +309,7 @@ function tx2Url(it,cb){
     cb(u?https(u):null,tag);
   }).catch(function(){cb(null,'tx');});
 }
-function resolveUrl(it,cb){
+function resolvePrimary(it,cb){
   if(it.kind==='kw'){kwUrl(it,cb,false);return;}
   if(it.kind==='kwo'){kwoUrl(it,cb,false);return;}
   if(it.kind==='tx2'){tx2Url(it,cb);return;}
@@ -332,6 +332,31 @@ function resolveUrl(it,cb){
       cb(u?https(u):null,'tx');
     }).catch(function(){cb(null,'tx');});
   }
+}
+
+function crossFallback(it,cb){
+  var kw=it.name+' '+it.artist;
+  if(it.kind==='tx2'){
+    fetchT(OI+'?msg='+encodeURIComponent(kw)+'&page=1&limit=10',6000).then(function(r){return r.json();}).then(function(j){
+      var items=(j&&j.data&&j.data.items)||[];
+      if(!items.length){cb(null,'x');return;}
+      var d=items[0];
+      kwoUrl({kind:'kwo',id:d.rid,name:d.song,artist:d.singer,kw:kw,n:1,types:d.types||[]},cb,false);
+    }).catch(function(){cb(null,'x');});
+  }else{
+    fetchT(TG+'?msg='+encodeURIComponent(kw)+'&type=json',6000).then(function(r){return r.json();}).then(function(j){
+      var d=Array.isArray(j)?j:((j&&j.data)||[]);
+      if(!d.length){cb(null,'x');return;}
+      tx2Url({kind:'tx2',id:d[0].song_mid,name:d[0].song_title,artist:d[0].singer_name,kw:kw},cb);
+    }).catch(function(){cb(null,'x');});
+  }
+}
+function resolveUrl(it,cb){
+  resolvePrimary(it,function(u,tag){
+    if(u){cb(u,tag);return;}
+    msg('原源取不到，换源重试...');
+    crossFallback(it,cb);
+  });
 }
 au.preload='auto';
 var nextBuf={idx:-1,it:null,url:null,tag:null};
