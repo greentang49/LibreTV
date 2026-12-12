@@ -22,6 +22,15 @@ var CROP_SIDE = 40;  // .app 左右边距（布局像素）
 var fr = document.getElementById('fr');
 function fit(){
   var w = window.innerWidth, h = window.innerHeight;
+  if (w < 760) {
+    // 手机窄屏：不硬塞 1100 桌面布局（渲染负担大、易闪退），用它自己的移动布局铺满
+    fr.style.width = '100%';
+    fr.style.height = '100%';
+    fr.style.marginLeft = '0';
+    fr.style.marginTop = '0';
+    fr.style.transform = 'none';
+    return;
+  }
   var scale = w / (LAYOUT_W - 2 * CROP_SIDE);
   fr.style.width = LAYOUT_W + 'px';
   fr.style.height = (h / scale + CROP_TOP) + 'px';
