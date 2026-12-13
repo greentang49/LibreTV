@@ -56,7 +56,7 @@ async function searchByAPIAndKeyWord(apiId, query) {
         // 获取总页数
         const pageCount = data.pagecount || 1;
         // 确定需要获取的额外页数 (最多获取maxPages页)
-        const pagesToFetch = Math.min(pageCount - 1, API_CONFIG.search.maxPages - 1);
+        const pagesToFetch = Math.min(pageCount - 1, 2); // 最多多取2页，防模糊源几百页拖死搜索
         
         // 如果有额外页数，获取更多页的结果
         if (pagesToFetch > 0) {
@@ -119,7 +119,10 @@ async function searchByAPIAndKeyWord(apiId, query) {
             });
         }
         
-        return results;
+        // 相关性过滤：片名须包含完整关键词，剔除暴风/量子等单字模糊匹配的垃圾结果
+        const q = query.trim();
+        const filtered = results.filter(item => (item.vod_name || '').includes(q));
+        return filtered.length > 0 ? filtered : results.slice(0, 20);
     } catch (error) {
         console.warn(`API ${apiId} 搜索失败:`, error);
         return [];
