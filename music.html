@@ -228,7 +228,15 @@ function search(){
     queue=[];
     for(var i=0;i<d.length;i++){queue.push({kind:'tx2',id:d[i].song_mid,name:d[i].song_title,artist:d[i].singer_name,pic:'',pay:(d[i].pay==='付费'),kw:q});}
     cur=-1; view='queue'; setViewbar(''); render(); msg('找到 '+queue.length+' 首');
-  }).catch(function(){searchOld(q);});
+  }).catch(function(){
+    fetchT(OI+'?msg='+encodeURIComponent(q)+'&page=1&limit=30',6000).then(function(r){return r.json();}).then(function(j){
+      var d=(j&&j.data&&j.data.items)||[];
+      if(!d.length)throw new Error('empty');
+      queue=[];
+      for(var i=0;i<d.length;i++){queue.push({kind:'kwo',id:d[i].rid,name:d[i].song,artist:d[i].singer,pic:https(d[i].picture||''),kw:q,n:i+1,types:d[i].types||[]});}
+      cur=-1; view='queue'; setViewbar(''); render(); msg('QQ源异常，已换源找到 '+queue.length+' 首');
+    }).catch(function(){searchOld(q);});
+  });
 }
 $('go').onclick=search;
 $('q').addEventListener('keydown',function(e){if(e.keyCode===13)search();});
@@ -309,6 +317,7 @@ function loadLrcKW(it,seq){
 }
 function kwoBr(it){
   var t=it.types||[], i;
+  if(it._oggForce){var best=0,bb=0;for(i=0;i<t.length;i++){if(t[i].format==='ogg'&&parseInt(t[i].bitrate,10)>bb){bb=parseInt(t[i].bitrate,10);best=i+1;}}if(best)return best;}
   if(Q==='flac'){for(i=0;i<t.length;i++){if(t[i].format==='flac')return i+1;}}
   for(i=0;i<t.length;i++){if(t[i].format==='mp3'&&String(t[i].bitrate)==='320')return i+1;}
   for(i=0;i<t.length;i++){if(t[i].format==='mp3')return i+1;}
@@ -460,6 +469,34 @@ function startTrack(i,url,tag,fromCache){
   $('ptitle').textContent=it.name; $('psinger').textContent=it.artist;
   $('pcover').src=it.pic||''; $('play').textContent='⏸';
   lrcLines=[]; $('lrc').innerHTML='';
+  au.onerror=function(){
+    if(seq!==playSeq)return;
+    if(!it._oggTried&&(it.kind==='kwo'||it.kind==='ne')){
+      it._oggTried=true; msg('高音质链接失效，换档重试...');
+      var kw=it.name+' '+it.artist;
+      fetchT(OI+'?msg='+encodeURIComponent(kw)+'&page=1&limit=10',6000).then(function(r){return r.json();}).then(function(j){
+        var items=(j&&j.data&&j.data.items)||[];
+        if(!items.length)throw new Error('empty');
+        var d=items[0];
+        kwoUrl({kind:'kwo',id:d.rid,name:d.song,artist:d.singer,kw:kw,n:1,types:d.types||[],_oggForce:true},function(u2,t2){
+          if(seq!==playSeq)return;
+          if(u2){startTrack(i,u2,'320',false);}
+          else{msg('这首歌暂时取不到播放地址');}
+        },false);
+      }).catch(function(){if(seq===playSeq)msg('这首歌暂时取不到播放地址');});
+      return;
+    }
+    if(!it._crossTried){
+      it._crossTried=true; msg('播放失败，换源重试...');
+      crossFallback(it,function(u2,t2){
+        if(seq!==playSeq)return;
+        if(u2){startTrack(i,u2,t2,false);}
+        else{msg('这首歌暂时取不到播放地址');}
+      });
+      return;
+    }
+    msg('这首歌暂时取不到播放地址');
+  };
   au.src=url; tryPlay();
   if(tag==='flac')msg('无损 FLAC 播放中');
   else if(tag==='320')msg('320 kbps 高音质播放中');
@@ -474,7 +511,7 @@ function startTrack(i,url,tag,fromCache){
 }
 function play(i,forceFresh){
   if(i<0||i>=queue.length)return;
-  var it=queue[i]; pushHist(it);
+  var it=queue[i]; it._oggTried=false; it._crossTried=false; pushHist(it);
   if(!forceFresh&&i===nextBuf.idx&&nextBuf.it===it&&nextBuf.url){startTrack(i,nextBuf.url,nextBuf.tag,true);return;}
   playSeq++; var seq=playSeq;
   $('ptitle').textContent=it.name; $('psinger').textContent=it.artist;
