@@ -73,6 +73,9 @@ var GD='https://music-api.gdstudio.xyz/api.php';
 var FL='/flac';
 var TG='https://tang.api.s01s.cn/music_open_api.php';
 var OI='https://oiapi.net/api/Kuwo';
+var ANTI='https://antiserver.kuwo.cn/anti.s';
+var QJ='https://api.qijieya.cn/meting/';
+var IM='https://api.i-meto.com/meting/api';
 var gdDeadUntil=0;
 function fetchT(u,ms){return new Promise(function(res,rej){var done=false;var t=setTimeout(function(){if(!done){done=true;rej(new Error('timeout'));}},ms||5000);fetch(u).then(function(r){if(!done){done=true;clearTimeout(t);res(r);}},function(e){if(!done){done=true;clearTimeout(t);rej(e);}});});}
 
@@ -205,7 +208,23 @@ function searchOld(q){
       else{queue.push({kind:'tx',id:d[i].id,name:d[i].song,artist:d[i].singer,pic:d[i].cover,pay:(d[i].pay==='付费')});}
     }
     cur=-1; view='queue'; setViewbar(''); render(); msg(queue.length?('找到 '+queue.length+' 首'):'没找到，换个关键词试试');
-  }).catch(function(){msg('搜索失败，网络或接口异常');});
+  }).catch(function(){searchMeting(q);});
+}
+function searchMeting(q){
+  var bases=[QJ,IM], k=0;
+  (function step(){
+    if(k>=bases.length){msg('搜索失败，网络或接口异常');return;}
+    var base=bases[k]; k++;
+    fetchT(base+'?server=netease&type=search&id='+encodeURIComponent(q),8000).then(function(r){return r.json();}).then(function(d){
+      if(!Array.isArray(d)||!d.length)throw new Error('empty');
+      queue=[];
+      for(var i=0;i<d.length;i++){
+        var m=(d[i].url||'').match(/[?&]id=(\d+)/);
+        queue.push({kind:'ne',id:m?m[1]:'',name:d[i].name||d[i].title,artist:d[i].artist||d[i].author,pic:d[i].pic});
+      }
+      cur=-1; view='queue'; setViewbar(''); render(); msg('换源找到 '+queue.length+' 首');
+    }).catch(function(){step();});
+  })();
 }
 function search(){
   var q=$('q').value.replace(/^\s+|\s+$/g,'');
@@ -420,11 +439,34 @@ function crossFallback(it,cb){
     tx2Search(it,cb);
   }
 }
+function antiUrl(rid,cb){
+  var brs=['320kmp3','128kmp3'], k=0;
+  (function step(){
+    if(k>=brs.length){cb(null,'anti');return;}
+    var br=brs[k]; k++;
+    fetchT(ANTI+'?format=mp3&rid='+encodeURIComponent(rid)+'&type=convert_url3&br='+br,6000).then(function(r){return r.json();}).then(function(j){
+      if(j&&j.url){cb(https(j.url),br==='320kmp3'?'320':'fb128');}
+      else{step();}
+    }).catch(function(){step();});
+  })();
+}
+function antiSearch(it,cb){
+  if(it.kind==='kwo'&&it.id){antiUrl(it.id,cb);return;}
+  var kw=it.name+' '+it.artist;
+  fetchT(OI+'?msg='+encodeURIComponent(kw)+'&page=1&limit=5',6000).then(function(r){return r.json();}).then(function(j){
+    var items=(j&&j.data&&j.data.items)||[];
+    if(!items.length){cb(null,'anti');return;}
+    antiUrl(items[0].rid,cb);
+  }).catch(function(){cb(null,'anti');});
+}
 function resolveUrl(it,cb){
   resolvePrimary(it,function(u,tag){
     if(u){cb(u,tag);return;}
     msg('原源取不到，换源重试...');
-    crossFallback(it,cb);
+    antiSearch(it,function(u2,t2){
+      if(u2){cb(u2,t2);return;}
+      crossFallback(it,cb);
+    });
   });
 }
 au.preload='auto';
