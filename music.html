@@ -468,7 +468,10 @@ function fishUrl(it,cb){
   }
   if(it.kind==='kwo'&&it.id){
     fetchT('https://yy.kxwa.top/lx/api?source=kw&songmid='+encodeURIComponent(it.id)+'&quality=320k',8000).then(function(r){return r.json();}).then(function(j){
-      if(j&&j.url){cb(https(j.url),'320');}else{cb(null,'fish');}
+      if(j&&j.url){cb(https(j.url),'320');return;}
+      fetchT('https://api.hk0.cc/api/music?type=url&platform=kuwo&id='+encodeURIComponent(it.id)+'&quality=high',8000).then(function(r){return r.json();}).then(function(j2){
+        if(j2&&j2.data&&j2.data.url){cb(https(j2.data.url),'fb128');}else{cb(null,'fish');}
+      }).catch(function(){cb(null,'fish');});
     }).catch(function(){cb(null,'fish');});
     return;
   }
