@@ -459,13 +459,31 @@ function antiSearch(it,cb){
     antiUrl(items[0].rid,cb);
   }).catch(function(){cb(null,'anti');});
 }
+function fishUrl(it,cb){
+  if((it.kind==='tx'||it.kind==='tx2')&&it.id){
+    fetchT('https://api.xunhuisi.store/API/QQMusic/Song.php?mid='+encodeURIComponent(it.id)+'&type=json&quality=320',8000).then(function(r){return r.json();}).then(function(j){
+      if(j&&j.music_url){cb(https(j.music_url),'320');}else{cb(null,'fish');}
+    }).catch(function(){cb(null,'fish');});
+    return;
+  }
+  if(it.kind==='kwo'&&it.id){
+    fetchT('https://yy.kxwa.top/lx/api?source=kw&songmid='+encodeURIComponent(it.id)+'&quality=320k',8000).then(function(r){return r.json();}).then(function(j){
+      if(j&&j.url){cb(https(j.url),'320');}else{cb(null,'fish');}
+    }).catch(function(){cb(null,'fish');});
+    return;
+  }
+  cb(null,'fish');
+}
 function resolveUrl(it,cb){
   resolvePrimary(it,function(u,tag){
     if(u){cb(u,tag);return;}
     msg('原源取不到，换源重试...');
     antiSearch(it,function(u2,t2){
       if(u2){cb(u2,t2);return;}
-      crossFallback(it,cb);
+      fishUrl(it,function(u3,t3){
+        if(u3){cb(u3,t3);return;}
+        crossFallback(it,cb);
+      });
     });
   });
 }
