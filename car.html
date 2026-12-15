@@ -6,14 +6,14 @@
 <title>车机主页</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0b1020 url('carbg.jpg') center/cover no-repeat fixed;color:#eee;font-family:sans-serif;min-height:100vh}
-#clock,#date{text-shadow:0 2px 10px rgba(0,0,0,.85)}
+body{margin:0;background:#0b1020 linear-gradient(160deg,#0b1020,#16203c 55%,#0b1020);color:#eee;font-family:sans-serif;min-height:100vh}
+body.bg-on{background-image:url('carbg-lite.jpg');background-position:center;background-size:cover;background-repeat:no-repeat}
 #home{padding:18px 16px 26px}
 #clock{font-size:40px;font-weight:700;letter-spacing:1px}
 #date{font-size:15px;color:#9aa;margin:4px 0 16px}
-#brand{display:inline-block;font-size:32px;font-weight:900;letter-spacing:3px;margin:2px 0 8px;background:linear-gradient(90deg,#ff5f6d,#ffc371,#4ade80,#38bdf8,#c084fc);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 5px rgba(0,0,0,.65))}
+#brand{display:inline-block;font-size:32px;font-weight:900;letter-spacing:3px;margin:2px 0 8px;background:linear-gradient(90deg,#ff5f6d,#ffc371,#4ade80,#38bdf8,#c084fc);-webkit-background-clip:text;background-clip:text;color:transparent}
 .grid{display:flex;flex-wrap:wrap;gap:12px}
-a.tile{display:block;flex:1 1 30%;min-width:150px;border:0;border-radius:14px;padding:20px 8px 16px;text-align:center;text-decoration:none;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35);text-shadow:0 1px 3px rgba(0,0,0,.45)}
+a.tile{display:block;flex:1 1 30%;min-width:150px;border:0;border-radius:14px;padding:20px 8px 16px;text-align:center;text-decoration:none;color:#fff}
 .grid a.tile:nth-child(1){background:linear-gradient(135deg,#2563eb,#7c3aed)}
 .grid a.tile:nth-child(2){background:linear-gradient(135deg,#0d9488,#22c55e)}
 .grid a.tile:nth-child(3){background:linear-gradient(135deg,#db2777,#8b5cf6)}
@@ -98,6 +98,17 @@ function playingAudioIn(f){
   for(var i=0;i<m.length;i++){if(m[i].tagName==='AUDIO'&&!m[i].paused)return true}
   return false;
 }
+function pruneVideoFrames(keepId){
+  // 减负:离开视频类板块后销毁其 iframe 释放内存/解码器;音频类保留,后台播放不受影响
+  for(var k in frames){
+    if(k!==keepId&&SEC[k].video){
+      pauseIn(frames[k]);
+      try{frames[k].src='about:blank'}catch(e){}
+      if(frames[k].parentNode)frames[k].parentNode.removeChild(frames[k]);
+      delete frames[k];
+    }
+  }
+}
 function go(id){
   var s=SEC[id];
   if(cur&&cur!==id){
@@ -115,13 +126,9 @@ function go(id){
     f.setAttribute('allow','autoplay; fullscreen');
     var lo=document.getElementById('load');
     lo.style.display='block';
-    var tries=0;
-    var iv=setInterval(function(){
-      tries++;
-      var done=false;
-      try{done=f.contentWindow.document.readyState!=='loading'}catch(e){}
-      if(done||tries>12){lo.style.display='none';clearInterval(iv)}
-    },400);
+    var hideLoad=function(){lo.style.display='none'};
+    f.onload=hideLoad;
+    setTimeout(hideLoad,6000);
     f.src=s.u;
     document.getElementById('stage').appendChild(f);
     frames[id]=f;
@@ -129,6 +136,7 @@ function go(id){
   for(var k in frames){frames[k].className=(k===id?'on':'')}
   cur=id;
   for(var k2 in frames){try{frames[k2].contentWindow.postMessage(k2===id?'shell:show':'shell:hide','*')}catch(e){}}
+  pruneVideoFrames(id);
   refreshChip();
 }
 function home(){
@@ -138,10 +146,16 @@ function home(){
   document.getElementById('home').style.display='block';
   cur=null;
   for(var k in frames){try{frames[k].contentWindow.postMessage('shell:hide','*')}catch(e){}}
+  pruneVideoFrames(null);
   refreshChip();
 }
 function refreshChip(){
   bgAudio=null;
+  if(!Object.keys(frames).length){
+    document.getElementById('chip').className='';
+    document.getElementById('chip2').style.display='none';
+    return;
+  }
   for(var k in frames){
     if(k!==cur&&playingAudioIn(frames[k])){bgAudio=k;break}
   }
@@ -154,6 +168,10 @@ function stopBg(){
   document.getElementById('chip2').style.display='none';
 }
 setInterval(refreshChip,3000);
+// 减负:先出字和板块,背景图等页面加载完再上,避免打开时整屏等一张大图
+function showBg(){setTimeout(function(){document.body.className+=' bg-on'},600)}
+if(document.readyState==='complete'){showBg()}
+else{window.addEventListener('load',showBg);setTimeout(showBg,4000)}
 </script>
 </body>
 </html>
