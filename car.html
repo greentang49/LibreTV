@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b1020 linear-gradient(160deg,#0b1020,#16203c 55%,#0b1020);color:#eee;font-family:sans-serif;min-height:100vh}
-body.bg-on{background-image:url('carbg-brio.jpg');background-position:center;background-size:cover;background-repeat:no-repeat}
+body.bg-on{background-image:url('carbg-brio2.jpg');background-position:center;background-size:cover;background-repeat:no-repeat}
 #home{padding:18px 16px 26px}
 #clock{font-size:40px;font-weight:700;letter-spacing:1px}
 #date{font-size:15px;color:#9aa;margin:4px 0 16px}
@@ -168,6 +168,14 @@ function stopBg(){
   document.getElementById('chip2').style.display='none';
 }
 setInterval(refreshChip,3000);
+// 预热落雪音乐 iframe,点进去不用等黑屏加载
+setTimeout(function(){
+  if(!frames.music){
+    var f=document.createElement('iframe');
+    f.setAttribute('allowfullscreen','');f.setAttribute('allow','autoplay; fullscreen');
+    f.src=SEC.music.u;document.getElementById('stage').appendChild(f);frames.music=f;
+  }
+},2500);
 // 减负:先出字和板块,背景图等页面加载完再上,避免打开时整屏等一张大图
 function showBg(){setTimeout(function(){document.body.className+=' bg-on'},600)}
 if(document.readyState==='complete'){showBg()}
