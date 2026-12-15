@@ -49,7 +49,7 @@ a.tile.wide{flex:1 1 100%}
     <a class="tile" href="javascript:void(0)" onclick="go('tv')"><div class="ico">📺</div><div class="t">电视直播</div><div class="s">央视 · 卫视 · 港台</div></a>
     <a class="tile" href="javascript:void(0)" onclick="go('ysp')"><div class="ico">📡</div><div class="t">YSP测试</div><div class="s">InstaBox 服务器</div></a>
     <a class="tile" href="javascript:void(0)" onclick="go('ysplow')"><div class="ico">🐢</div><div class="t">YSP低速</div><div class="s">低码率 · 省流量</div></a>
-    <a class="tile" href="javascript:void(0)" onclick="go('music')"><div class="ico">🎵</div><div class="t">落雪音乐</div><div class="s">320k · FLAC</div></a>
+    <a class="tile" href="/lx.html"><div class="ico">🎵</div><div class="t">落雪音乐</div><div class="s">直达版 · 打开就能听</div></a>
     <a class="tile" href="javascript:void(0)" onclick="go('square')"><div class="ico">🎧</div><div class="t">音乐广场</div><div class="s">网易云 · QQ · 酷我</div></a>
     <a class="tile" href="javascript:void(0)" onclick="go('radio')"><div class="ico">📻</div><div class="t">广播电台</div><div class="s">国家台 · 江西台</div></a>
     <a class="tile" href="javascript:void(0)" onclick="go('podcast')"><div class="ico">🎙</div><div class="t">播客</div><div class="s">十档节目</div></a>
@@ -168,14 +168,7 @@ function stopBg(){
   document.getElementById('chip2').style.display='none';
 }
 setInterval(refreshChip,3000);
-// 预热落雪音乐 iframe,点进去不用等黑屏加载
-setTimeout(function(){
-  if(!frames.music){
-    var f=document.createElement('iframe');
-    f.setAttribute('allowfullscreen','');f.setAttribute('allow','autoplay; fullscreen');
-    f.src=SEC.music.u;document.getElementById('stage').appendChild(f);frames.music=f;
-  }
-},2500);
+// 落雪已改为直达版 /lx.html,不再预热 iframe 抢主页资源
 // 减负:先出字和板块,背景图等页面加载完再上,避免打开时整屏等一张大图
 function showBg(){setTimeout(function(){document.body.className+=' bg-on'},600)}
 if(document.readyState==='complete'){showBg()}
