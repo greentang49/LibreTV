@@ -190,7 +190,14 @@ function render(){
 function flacPost(act,params){
   var body=new URLSearchParams();
   for(var k in params){body.append(k,params[k]);}
-  return fetch(FL+'?act='+act,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:body}).then(function(r){return r.json();});
+  /* 加超时:后台/弱网下请求挂住不能拖死整条换源链 */
+  return new Promise(function(res,rej){
+    var done=false;
+    var t=setTimeout(function(){if(!done){done=true;rej(new Error('timeout'));}},8000);
+    fetch(FL+'?act='+act,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:body})
+      .then(function(r){return r.json();})
+      .then(function(j){if(!done){done=true;clearTimeout(t);res(j);}},function(e){if(!done){done=true;clearTimeout(t);rej(e);}});
+  });
 }
 function kwItem(d){return {kind:'kw',id:d.id,name:d.name,artist:d.artist,pic:https(d.pic_url||''),time:d.time,sign:d.sign,minfo:d.minfo||[]};}
 function searchKW(q){
@@ -481,31 +488,39 @@ function resolveUrl(it,cb){
   resolvePrimary(it,function(u,tag){
     if(u){cb(u,tag);return;}
     msg('原源取不到，换源重试...');
-    antiSearch(it,function(u2,t2){
-      if(u2){cb(u2,t2);return;}
-      fishUrl(it,function(u3,t3){
-        if(u3){cb(u3,t3);return;}
-        crossFallback(it,cb);
-      });
-    });
+    /* 换源三条线并行抢,谁先拿到用谁:串行一档档等超时,后台切歌时必卡壳 */
+    var left=3, done=false;
+    function one(u2,t2){
+      if(done)return;
+      if(u2){done=true;cb(u2,t2);return;}
+      if(--left<=0){done=true;cb(null,'x');}
+    }
+    antiSearch(it,one);
+    fishUrl(it,one);
+    /* 跨源同名搜索晚2.5秒加入:优先精确源,精确源慢/挂时它再兜底抢 */
+    setTimeout(function(){if(!done)crossFallback(it,one);else one(null,'x');},2500);
   });
 }
 au.preload='auto';
-var nextBuf={idx:-1,it:null,url:null,tag:null};
+var nextBuf={idx:-1,it:null,url:null,tag:null,pending:false,done:false};
+var _holdNext=false,_holdCount=0,_prefetchRetried=false;
 var auPre=document.createElement('audio');
 auPre.preload='auto'; auPre.style.display='none';
 document.body.appendChild(auPre);
 function prefetchNext(){
-  nextBuf={idx:-1,it:null,url:null,tag:null};
+  nextBuf={idx:-1,it:null,url:null,tag:null,pending:false,done:false};
   var ni=cur+1;
-  if(ni<0||ni>=queue.length)return;
+  if(ni<0||ni>=queue.length){nextBuf.done=true;return;}
   var it=queue[ni];
-  if(it.kind==='ne'&&!it.id)return;
-  nextBuf.idx=ni; nextBuf.it=it;
+  if(it.kind==='ne'&&!it.id){nextBuf.done=true;return;}
+  nextBuf.idx=ni; nextBuf.it=it; nextBuf.pending=true;
   resolveUrl(it,function(u,tag){
     if(nextBuf.it!==it||queue[cur+1]!==it)return;
-    nextBuf.url=u; nextBuf.tag=tag;
+    nextBuf.url=u; nextBuf.tag=tag; nextBuf.pending=false; nextBuf.done=true;
     if(u&&tag!=='flac'){try{auPre.src=u; auPre.load();}catch(e){}}
+    /* 歌尾续播保后台期间搜到了:立刻切过去,不等尾巴播完 */
+    if(_holdNext&&u){_holdNext=false;advance();}
+    else if(_holdNext&&!u){setTimeout(function(){if(_holdNext&&!nextBuf.pending&&!nextBuf.url)prefetchNext();},3000);}
   });
 }
 var pendingResume=false, lastAdvanceWasCache=false;
@@ -570,6 +585,7 @@ function startTrack(i,url,tag,fromCache){
   if(it.kind==='kw'&&it.id)loadLrcKW(it,seq);
   if(it.kind==='tx2'&&it._lrc)parseLrc(it._lrc);
   lastAdvanceWasCache=!!fromCache;
+  _holdNext=false; _holdCount=0; _prefetchRetried=false; _earlyAdv=false;
   prefetchNext();
 }
 function play(i,forceFresh){
@@ -627,6 +643,7 @@ setInterval(function(){if(_wantPlay&&au.paused&&!au.ended&&au.src&&au.readyState
 au.addEventListener('ended',handleEnded);
 document.addEventListener('visibilitychange',function(){
   if(document.hidden)return;
+  if(_holdNext){_holdNext=false;advance();return;}
   if(au.ended){handleEnded();}
   else if(pendingResume){pendingResume=false; tryPlay(); $('play').textContent='⏸';}
 });
@@ -638,9 +655,27 @@ au.addEventListener('error',function(){
 var _earlyAdv=false;
 au.addEventListener('timeupdate',function(){
   if(au.duration){$('prog').value=Math.floor(au.currentTime/au.duration*1000);
-    /* 车机后台：歌曲结束后再 play() 会被系统拒绝，提前0.8秒在播放中切下一首（仅后台） */
-    if(document.hidden&&au.duration-au.currentTime<0.8&&au.currentTime>5&&!_earlyAdv){_earlyAdv=true;handleEnded();}
-    if(au.currentTime<5)_earlyAdv=false;
+    var remain=au.duration-au.currentTime;
+    /* 歌尾前30秒:下一首预取失败/没启动就再抢一次,别拖到最后0.8秒才发现没地址 */
+    if(remain<30&&remain>1&&cur+1<queue.length&&!_prefetchRetried&&!nextBuf.pending&&!nextBuf.url){
+      _prefetchRetried=true; prefetchNext();
+    }
+    /* 车机后台：歌曲结束后再 play() 会被系统拒绝，提前0.8秒在播放中切下一首（仅后台）。
+       但下一首还在换源搜索时不能硬切:一结束后台就续不上。此时回退20秒续播尾巴保住
+       音频会话,搜到地址立刻切(见 prefetchNext 回调);最多续4轮约80秒,仍无才放弃。 */
+    if(document.hidden&&remain<0.8&&au.currentTime>5&&!_earlyAdv){
+      _earlyAdv=true;
+      if(cur+1<queue.length&&!(nextBuf.url&&nextBuf.idx===cur+1)&&_holdCount<4){
+        _holdCount++; _holdNext=true;
+        try{au.currentTime=Math.max(0,au.duration-20);}catch(e){}
+        if(!nextBuf.pending)prefetchNext();
+        msg('下一首换源搜索中，先续播保后台…');
+      }else{
+        handleEnded();
+      }
+    }
+    if(_holdNext&&remain>2)_earlyAdv=false;
+    if(au.currentTime<5&&!_holdNext)_earlyAdv=false;
   }
   if(lrcLines.length){
     var idx=-1;
